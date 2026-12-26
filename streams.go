@@ -17,9 +17,11 @@ import (
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
+	"github.com/libp2p/go-libp2p/p2p/host/peerstore/pstoremem"
 	"github.com/libp2p/go-libp2p/p2p/muxer/yamux"
 	"github.com/libp2p/go-libp2p/p2p/security/noise"
 	quic "github.com/libp2p/go-libp2p/p2p/transport/quic"
+	"github.com/libp2p/go-libp2p/p2p/transport/quicreuse"
 	"github.com/libp2p/go-libp2p/p2p/transport/tcp"
 	"golang.org/x/time/rate"
 )
@@ -87,8 +89,26 @@ func limiter(m int) *rate.Limiter {
 }
 func New(c config.P2P, k crypto.PrivKey) (*Transport, error) {
 	g := peers.New(c)
-	h, e := libp2p.New(libp2p.Identity(k), libp2p.NoListenAddrs, libp2p.DisableRelay(), libp2p.ConnectionGater(g), libp2p.Transport(quic.NewTransport), libp2p.Transport(tcp.NewTCPTransport), libp2p.Security(noise.ID, noise.New), libp2p.Muxer(yamux.ID, yamux.DefaultTransport), libp2p.EnableAutoNATv2())
+	if _, err := c.ListenIPs(); err != nil {
+		return nil, err
+	}
+	options := []libp2p.Option{libp2p.Identity(k), libp2p.NoListenAddrs, libp2p.DisableRelay(), libp2p.ConnectionGater(g), libp2p.Transport(quic.NewTransport), libp2p.Transport(tcp.NewTCPTransport), libp2p.Security(noise.ID, noise.New), libp2p.Muxer(yamux.ID, yamux.DefaultTransport)}
+	var store *localPeerstore
+	if c.LocalOnly {
+		ps, err := pstoremem.NewPeerstore()
+		if err != nil {
+			return nil, err
+		}
+		store = &localPeerstore{Peerstore: ps, certified: ps}
+		options = append(options, libp2p.Peerstore(store), libp2p.AddrsFactory(peers.LoopbackAddresses), libp2p.DisableIdentifyAddressDiscovery(), libp2p.ForceReachabilityPrivate(), libp2p.QUICReuse(quicreuse.NewConnManager, quicreuse.OverrideListenUDP(localListenUDP), quicreuse.OverrideSourceIPSelector(func() (quicreuse.SourceIPSelector, error) { return localSourceIP{}, nil })))
+	} else {
+		options = append(options, libp2p.EnableAutoNATv2())
+	}
+	h, e := libp2p.New(options...)
 	if e != nil {
+		if store != nil {
+			store.Close()
+		}
 		return nil, e
 	}
 	return &Transport{h, g, NewBudget(int64(c.MemoryMiB) * config.MiB), c, limiter(c.UploadMiBPerSecond), limiter(c.DownloadMiBPerSecond)}, nil

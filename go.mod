@@ -3,9 +3,9 @@ module galben.org/node/internal/p2p/transport
 go 1.27.4
 
 require (
-	galben.org/node/internal/config v1.0.0
-	galben.org/node/internal/p2p v1.0.0
-	galben.org/node/internal/p2p/peers v1.0.0
+	galben.org/node/internal/config v1.0.1-0.20261227200918-00b81e3d7f99
+	galben.org/node/internal/p2p v1.0.1-0.20261227200525-8050ad13a881
+	galben.org/node/internal/p2p/peers v1.0.1-0.20261227200957-9a037de568c9
 	github.com/libp2p/go-libp2p v0.55.0
 	github.com/multiformats/go-multiaddr v0.16.1
 	golang.org/x/time v0.16.0
@@ -14,20 +14,20 @@ require (
 require (
 	filippo.io/bigmod v0.1.1-0.20260103110540-f8a47775ebe5 // indirect
 	filippo.io/keygen v1.0.0 // indirect
-	galben.org/node/internal/block v1.0.0 // indirect
-	galben.org/node/internal/chain v1.0.0 // indirect
+	galben.org/node/internal/block v1.0.1-0.20261227200442-700301664a92 // indirect
+	galben.org/node/internal/chain v1.0.1-0.20261227200510-bc74478c5b15 // indirect
 	galben.org/node/internal/crypto v1.0.0 // indirect
-	galben.org/node/internal/identity v1.0.0 // indirect
+	galben.org/node/internal/identity v1.0.1-0.20261227160345-0a68716bd83f // indirect
 	galben.org/node/internal/monetary v1.0.0 // indirect
-	galben.org/node/internal/poas/asr v1.0.0 // indirect
-	galben.org/node/internal/poas/pos v1.0.0 // indirect
-	galben.org/node/internal/poas/pow v1.0.0 // indirect
-	galben.org/node/internal/protocol v1.0.0 // indirect
-	galben.org/node/internal/state v1.0.0 // indirect
+	galben.org/node/internal/poas/asr v1.0.1-0.20261227200346-a556857659f0 // indirect
+	galben.org/node/internal/poas/pos v1.0.1-0.20261227160345-a8094c597a50 // indirect
+	galben.org/node/internal/poas/pow v1.0.1-0.20261227160345-aede55033343 // indirect
+	galben.org/node/internal/protocol v1.0.1-0.20261227200252-027f075233ee // indirect
+	galben.org/node/internal/state v1.0.1-0.20261227200613-0da7ddb0c799 // indirect
 	galben.org/node/internal/storage v1.0.0 // indirect
-	galben.org/node/internal/storage/memory v1.0.0 // indirect
-	galben.org/node/internal/transaction v1.0.0 // indirect
-	galben.org/node/internal/validation v1.0.0 // indirect
+	galben.org/node/internal/storage/memory v1.0.1-0.20261227160345-aa5504cecd45 // indirect
+	galben.org/node/internal/transaction v1.0.1-0.20261227200334-1b7a9e321198 // indirect
+	galben.org/node/internal/validation v1.0.1-0.20261227200842-9493070b1de8 // indirect
 	github.com/benbjohnson/clock v1.3.5 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
@@ -78,7 +78,7 @@ require (
 	github.com/pion/randutil v0.1.0 // indirect
 	github.com/pion/rtcp v1.2.21 // indirect
 	github.com/pion/rtp v1.10.6 // indirect
-	github.com/pion/sctp v1.12.3 // indirect
+	github.com/pion/sctp v1.12.4 // indirect
 	github.com/pion/sdp/v3 v3.0.20 // indirect
 	github.com/pion/srtp/v3 v3.1.3 // indirect
 	github.com/pion/stun/v3 v3.1.7 // indirect
@@ -86,7 +86,7 @@ require (
 	github.com/pion/transport/v4 v4.1.3 // indirect
 	github.com/pion/transport/v5 v5.1.7 // indirect
 	github.com/pion/turn/v5 v5.1.5 // indirect
-	github.com/pion/webrtc/v4 v4.2.31 // indirect
+	github.com/pion/webrtc/v4 v4.2.32 // indirect
 	github.com/prometheus/client_golang v1.25.0 // indirect
 	github.com/prometheus/client_model v0.6.3 // indirect
 	github.com/prometheus/common v0.75.0 // indirect
@@ -94,7 +94,7 @@ require (
 	github.com/quic-go/qpack v0.6.0 // indirect
 	github.com/quic-go/quic-go v0.67.0 // indirect
 	github.com/quic-go/webtransport-go v0.14.0 // indirect
-	github.com/rogpeppe/go-internal v1.14.1 // indirect
+	github.com/rogpeppe/go-internal v1.16.0 // indirect
 	github.com/spaolacci/murmur3 v1.1.0 // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect
 	go.uber.org/dig v1.19.0 // indirect

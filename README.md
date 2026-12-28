@@ -9,19 +9,53 @@ This repository is an internal Go module of the Galben node (`galben.org/node/in
 - Stream handling and request deadlines
 - Message reception and remote error handling
 - Memory budgeting and peer fault reporting
+- Upload and download rate limits
+- Loopback isolation for local-only testnets
+
+## Host
+
+`New` creates a libp2p host with QUIC v1 and TCP. TCP uses Noise for encryption and Yamux for multiplexing. Relays are disabled. The host does not listen until the caller opens its addresses.
+
+In local-only mode the host stores and announces only loopback addresses, disables external address discovery and binds outgoing QUIC sockets to loopback. In other modes it enables AutoNAT v2.
+
+## Requests
+
+`Transport.Request` sends one message on a new stream and waits for its response. It uses established connections only and never dials a peer. Release the returned memory permit when the data is no longer needed.
+
+| Request | Deadline |
+| --- | --- |
+| Full block | `BlockDownloadTimeoutSeconds` (600 s by default) |
+| Headers | `HeadersTimeoutSeconds` (15 s by default) |
+| Transaction | `TransactionTimeoutSeconds` (10 s by default) |
+| Block transactions | 5 s |
+| Status, compact block, mempool page | 10 s |
+
+Every read also has an idle limit, set by `BlockDownloadIdleTimeoutSeconds` (30 s by default). An incoming request must arrive within 10 seconds.
+
+- An error message from the peer is returned as `RemoteError`.
+- A malformed or oversized response adds 30 penalty points to the peer.
+- `ErrBusy` from `galben-p2p` means that the memory budget cannot hold the message.
+
+## Memory budget
+
+`Budget` limits the bytes held by messages in transit. `Acquire` returns a release function, or nil if the bytes are not available. Only the first call to the release function has an effect. `AcquireAssembly` keeps 64 KiB free for status and error messages while blocks are reconstructed.
 
 ## Requirements
 
 - Go 1.27.4 or later, as specified in `go.mod`.
-- The related Galben modules in sibling directories, using the shared Go workspace.
+- The Galben module versions pinned in `go.mod`, from the module cache or a configured proxy. To work on several modules together, add their sibling checkouts to a local Go workspace.
+- The libp2p modules pinned in `go.mod`.
 
 ## Testing
 
-Run from this repository directory:
+Run both build profiles from this repository directory:
 
 ```sh
 go test ./...
+go test -tags=testnet ./...
 ```
+
+The testnet profile adds the local-only address tests.
 
 ## License
 

@@ -22,7 +22,7 @@ func TestPartialDownloadAndDeadline(t *testing.T) {
 	tr := &Transport{down: rate.NewLimiter(0, 65536)}
 	tr.cfg.BlockDownloadIdleTimeoutSeconds = 5
 	source := &partialStream{}
-	s := &Stream{Stream: source, t: tr, ctx: context.Background(), deadline: time.Now().Add(time.Minute)}
+	s := &Stream{blockRead: true, Stream: source, t: tr, ctx: context.Background(), deadline: time.Now().Add(time.Minute)}
 	before := time.Now()
 	if n, err := s.Read(make([]byte, 65536)); n != 3 || err != io.EOF || tr.down.Tokens() != 65533 {
 		t.Fatal(n, err, tr.down.Tokens())

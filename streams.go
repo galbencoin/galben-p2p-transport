@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"sync/atomic"
 	"time"
 
@@ -135,40 +136,94 @@ func (t *Transport) Fault(id peer.ID, n int) {
 
 type Stream struct {
 	network.Stream
-	ctx      context.Context
-	t        *Transport
-	deadline time.Time
+	ctx                   context.Context
+	t                     *Transport
+	deadline              time.Time
+	blockRead, blockWrite bool
+	window                time.Time
+	progress              int64
+	setupErr              error
 }
 
 func (t *Transport) Wrap(ctx context.Context, s network.Stream) *Stream {
 	end, _ := ctx.Deadline()
-	s.SetDeadline(end)
-	return &Stream{s, ctx, t, end}
+	return &Stream{Stream: s, ctx: ctx, t: t, deadline: end, setupErr: s.SetDeadline(end)}
 }
+
+// ErrBlockProgress distinguishes a stalled full block from a global timeout.
+var ErrBlockProgress = errors.New("insufficient block download progress")
+
+const blockBytesPerSecond = 8 << 10
+
+func earlier(end, limit time.Time) time.Time {
+	if end.IsZero() || limit.Before(end) {
+		return limit
+	}
+	return end
+}
+
 func (s *Stream) Read(b []byte) (int, error) {
 	b = b[:min(65536, len(b))]
 	deadline := s.deadline
-	idle := time.Now().Add(time.Duration(s.t.cfg.BlockDownloadIdleTimeoutSeconds) * time.Second)
-	if deadline.IsZero() || idle.Before(deadline) {
-		deadline = idle
+	if s.setupErr != nil {
+		return 0, s.setupErr
+	}
+	if s.blockRead {
+		if s.window.IsZero() {
+			s.window = time.Now().Add(time.Duration(s.t.cfg.BlockDownloadIdleTimeoutSeconds) * time.Second)
+		}
+		deadline = earlier(deadline, s.window)
+		if deadline == s.window && deadline != s.deadline && !time.Now().Before(deadline) {
+			return 0, ErrBlockProgress
+		}
 	}
 	if err := s.SetReadDeadline(deadline); err != nil {
 		return 0, err
 	}
 	n, err := s.Stream.Read(b)
+	var timeout net.Error
+	if s.blockRead && deadline == s.window && deadline != s.deadline && errors.As(err, &timeout) && timeout.Timeout() && s.ctx.Err() == nil {
+		err = errors.Join(ErrBlockProgress, err)
+	}
 	if n > 0 {
+		var before time.Time
+		if s.blockRead {
+			before = time.Now()
+		}
 		if waitErr := s.t.down.WaitN(s.ctx, n); waitErr != nil {
 			return 0, errors.Join(err, waitErr)
+		}
+		if s.blockRead {
+			// Local rate limiting does not consume the remote progress window.
+			s.window = s.window.Add(time.Since(before))
+			s.progress += int64(n)
+			if s.progress >= blockBytesPerSecond*int64(s.t.cfg.BlockDownloadIdleTimeoutSeconds) {
+				s.progress = 0
+				s.window = time.Time{}
+			}
 		}
 	}
 	return n, err
 }
 func (s *Stream) Write(b []byte) (int, error) {
+	if s.setupErr != nil {
+		return 0, s.setupErr
+	}
 	total := 0
 	for len(b) > 0 {
 		n := min(len(b), 65536)
+		if s.blockWrite {
+			n = min(n, blockBytesPerSecond)
+		}
 		if e := s.t.up.WaitN(s.ctx, n); e != nil {
 			return total, e
+		}
+		if s.blockWrite {
+			end, _ := s.ctx.Deadline()
+			idle := time.Now().Add(time.Duration(s.t.cfg.BlockDownloadIdleTimeoutSeconds) * time.Second)
+			if err := s.SetWriteDeadline(earlier(end, idle)); err != nil {
+				return total, err
+			}
 		}
 		k, e := s.Stream.Write(b[:n])
 		total += k
@@ -185,9 +240,10 @@ func (s *Stream) Write(b []byte) (int, error) {
 
 // The peer half-closes its write side after the single frame.
 func (s *Stream) Receive(expected byte, reply bool) ([]byte, func(), error) {
+	s.blockRead = reply && expected == p2p.MessageBlock
+	s.blockWrite = !reply && expected == p2p.MessageGetBlock
 	if !reply {
-		s.deadline = time.Now().Add(min(10*time.Second, time.Until(s.deadline)))
-		s.SetReadDeadline(s.deadline)
+		s.deadline = earlier(s.deadline, time.Now().Add(10*time.Second))
 	}
 	k, n, e := p2p.ReadHeader(s)
 	if k != 0 && k != expected && !(reply && k == p2p.MessageError) {
@@ -227,13 +283,27 @@ func (s *Stream) Receive(expected byte, reply bool) ([]byte, func(), error) {
 	}
 	return p, done, nil
 }
-func (t *Transport) Request(ctx context.Context, id peer.ID, k byte, b []byte) ([]byte, func(), error) {
+func (t *Transport) Request(ctx context.Context, id peer.ID, k byte, b []byte) (payload []byte, release func(), err error) {
 	x := p2p.Lookup(k)
 	if x.Request == 0 {
 		return nil, nil, p2p.ErrInvalid
 	}
 	ctx, cancel := context.WithTimeout(network.WithNoDial(ctx, "established sessions only"), t.Timeout(k))
 	defer cancel()
+	defer func() {
+		if err == nil {
+			return
+		}
+		cause := ctx.Err()
+		// The stream deadline can fire before the context timer is scheduled.
+		var timeout net.Error
+		if end, ok := ctx.Deadline(); cause == nil && ok && !time.Now().Before(end) && errors.As(err, &timeout) && timeout.Timeout() {
+			cause = context.DeadlineExceeded
+		}
+		if cause != nil && !errors.Is(err, cause) {
+			err = errors.Join(err, cause)
+		}
+	}()
 	stream, e := t.NewStream(ctx, id, protocol.ID(x.Protocol))
 	if e != nil {
 		return nil, nil, e

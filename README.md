@@ -30,8 +30,15 @@ In local-only mode the host stores and announces only loopback addresses, disabl
 | Block transactions | 5 s |
 | Status, compact block, mempool page | 10 s |
 
-Every read also has an idle limit, set by `BlockDownloadIdleTimeoutSeconds` (30 s by default). An incoming request must arrive within 10 seconds.
+An incoming request must arrive within 10 seconds or its shorter request deadline.
+Only full block responses use `BlockDownloadIdleTimeoutSeconds` (30 s by default).
+The receiver requires 8 KiB/s over each window, excluding local rate-limiter waits.
+A short final segment and EOF can complete within the current window. The sender
+applies the same window to writes of up to 8 KiB. Global deadlines still apply.
+Direct exchange rate limits exclude GossipSub, discovery, ping and transport overhead.
 
+- `ErrBlockProgress` marks a stalled full block. The service temporarily prefers other sources without assigning fault points.
+- When cancellation interrupts a request, use `errors.Is` to check the context error alongside the stream error.
 - An error message from the peer is returned as `RemoteError`.
 - A malformed or oversized response adds 30 penalty points to the peer.
 - `ErrBusy` from `galben-p2p` means that the memory budget cannot hold the message.
@@ -40,6 +47,9 @@ Every read also has an idle limit, set by `BlockDownloadIdleTimeoutSeconds` (30 
 
 `Budget` limits the bytes held by messages in transit. `Acquire` returns a release function, or nil if the bytes are not available. Only the first call to the release function has an effect. `AcquireAssembly` keeps 64 KiB free for status and error messages while blocks are reconstructed.
 
+The service also reserves space for a full block's private snapshot and
+decoded representation before decoding. See the [configuration guide](../galben-config/README.md#p2p-resource-settings).
+
 ## Requirements
 
 - Go 1.27.4 or later, as specified in `go.mod`.
@@ -47,6 +57,15 @@ Every read also has an idle limit, set by `BlockDownloadIdleTimeoutSeconds` (30 
 - The libp2p modules pinned in `go.mod`.
 
 ## Testing
+
+To create a new local workspace from the parent of the sibling repositories, run
+
+```sh
+go work init
+for module in galben-*/go.mod; do
+    go work use "./${module%/go.mod}"
+done
+```
 
 Run both build profiles from this repository directory:
 

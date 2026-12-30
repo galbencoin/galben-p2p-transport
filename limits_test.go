@@ -1,3 +1,5 @@
+// Connection limits of libp2p derived from the configuration.
+
 package transport
 
 import (

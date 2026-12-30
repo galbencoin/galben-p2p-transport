@@ -1,5 +1,7 @@
 //go:build testnet
 
+// Address filter of the local-only peer store.
+
 package transport
 
 import (

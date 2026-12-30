@@ -1,3 +1,5 @@
+// Requests over real streams, with their deadlines and progress rules.
+
 package transport
 
 import (

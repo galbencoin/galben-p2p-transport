@@ -39,12 +39,15 @@ func resourceManager(c config.P2P) (network.ResourceManager, error) {
 	return rcmgr.NewResourceManager(rcmgr.NewFixedLimiter(limits.AutoScale()), addressLimits(c)...)
 }
 
+// addConnections raises the connection limits by a fraction of the
+// configuration.
 func addConnections(limit *rcmgr.BaseLimit, c config.P2P, divisor int) {
 	limit.Conns += c.MaxPeers / divisor
 	limit.ConnsInbound += c.MaxInbound / divisor
 	limit.ConnsOutbound += c.MaxOutbound / divisor
 }
 
+// addStreams raises the stream limits by n in each direction.
 func addStreams(limit *rcmgr.BaseLimit, n int) {
 	limit.StreamsInbound += n
 	limit.StreamsOutbound += n

@@ -19,6 +19,8 @@ type localPeerstore struct {
 	certified peerstore.CertifiedAddrBook
 }
 
+// These methods replace those of the wrapped store and drop external
+// addresses.
 func (s *localPeerstore) AddAddr(id peer.ID, addr ma.Multiaddr, ttl time.Duration) {
 	if peers.LoopbackAddress(addr) {
 		s.Peerstore.AddAddr(id, addr, ttl)
@@ -54,6 +56,8 @@ func (s *localPeerstore) ConsumePeerRecord(envelope *record.Envelope, ttl time.D
 	}
 	return s.certified.ConsumePeerRecord(envelope, ttl)
 }
+
+// GetPeerRecord returns the last signed record accepted for a peer.
 func (s *localPeerstore) GetPeerRecord(id peer.ID) *record.Envelope {
 	return s.certified.GetPeerRecord(id)
 }
@@ -84,8 +88,11 @@ func localListenUDP(network string, addr *net.UDPAddr) (net.PacketConn, error) {
 	return net.ListenUDP(network, &local)
 }
 
+// localSourceIP always selects a loopback source address for QUIC.
 type localSourceIP struct{}
 
+// PreferredSourceIPForDestination returns the loopback address of the same
+// family as the destination.
 func (localSourceIP) PreferredSourceIPForDestination(dst *net.UDPAddr) (net.IP, error) {
 	if dst == nil || !dst.IP.IsLoopback() {
 		return nil, fmt.Errorf("local-only QUIC requires a loopback destination")

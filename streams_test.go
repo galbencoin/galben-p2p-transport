@@ -1,3 +1,5 @@
+// Memory budget shared by several goroutines.
+
 package transport
 
 import (

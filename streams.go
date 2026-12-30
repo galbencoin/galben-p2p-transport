@@ -1,3 +1,5 @@
+// Package transport creates the libp2p host and exchanges direct messages
+// with time, memory and bandwidth limits.
 package transport
 
 import (
@@ -28,15 +30,21 @@ import (
 	"golang.org/x/time/rate"
 )
 
+// RemoteError is an error code sent by the peer. See PROTOCOL.md in
+// galben-p2p.
 type RemoteError byte
 
+// Error describes the received code.
 func (e RemoteError) Error() string { return fmt.Sprintf("remote P2P error %d", e) }
 
+// Budget limits the total bytes of the messages in memory. It does not
+// allocate anything by itself.
 type Budget struct {
 	capacity              int64
 	available, duplicates atomic.Int64
 }
 
+// NewBudget creates a budget of n bytes.
 func NewBudget(n int64) *Budget {
 	b := &Budget{capacity: max(0, n)}
 	b.available.Store(b.capacity)
@@ -51,6 +59,8 @@ func (b *Budget) Acquire(n int) func() {
 // Keep space for status and error messages while assembling compact blocks.
 func (b *Budget) AcquireAssembly(n int) func() { return b.acquire(n, 64<<10) }
 
+// acquire takes n bytes if that leaves at least margin bytes free. It never
+// waits.
 func (b *Budget) acquire(n int, margin int64) func() {
 	for {
 		left := b.available.Load()
@@ -63,6 +73,7 @@ func (b *Budget) acquire(n int, margin int64) func() {
 	}
 	var returned atomic.Bool
 	return func() {
+		// Ignore repeated releases, but count them to detect errors.
 		if returned.Swap(true) {
 			b.duplicates.Add(1)
 			return
@@ -71,10 +82,13 @@ func (b *Budget) acquire(n int, margin int64) func() {
 	}
 }
 
+// Stats returns the bytes in use and the number of repeated releases.
 func (b *Budget) Stats() (used, duplicates int64) {
 	return b.capacity - b.available.Load(), b.duplicates.Load()
 }
 
+// Transport is the libp2p host with the local limits. The memory budget is
+// shared by all the messages of the node.
 type Transport struct {
 	host.Host
 	Guard    *peers.Guard
@@ -83,19 +97,26 @@ type Transport struct {
 	up, down *rate.Limiter
 }
 
+// limiter creates a rate limiter in MiB per second. Zero means no limit.
 func limiter(m int) *rate.Limiter {
 	if m == 0 {
 		return rate.NewLimiter(rate.Inf, 0)
 	}
 	return rate.NewLimiter(rate.Limit(m)*config.MiB, 65536)
 }
+
+// New creates the host without listening. The caller opens the addresses
+// later.
 func New(c config.P2P, k crypto.PrivKey) (*Transport, error) {
 	g := peers.New(c)
 	if _, err := c.ListenIPs(); err != nil {
 		return nil, err
 	}
+	// Offer QUIC, and TCP with Noise and Yamux. Relays are not used.
 	options := []libp2p.Option{libp2p.Identity(k), libp2p.NoListenAddrs, libp2p.DisableRelay(), libp2p.ConnectionGater(g), libp2p.Transport(quic.NewTransport), libp2p.Transport(tcp.NewTCPTransport), libp2p.Security(noise.ID, noise.New), libp2p.Muxer(yamux.ID, yamux.DefaultTransport)}
 	var store *localPeerstore
+	// In local-only mode, neither external addresses nor discovery are
+	// allowed.
 	if c.LocalOnly {
 		ps, err := pstoremem.NewPeerstore()
 		if err != nil {
@@ -125,6 +146,8 @@ func New(c config.P2P, k crypto.PrivKey) (*Transport, error) {
 	}
 	return &Transport{h, g, NewBudget(int64(c.MemoryMiB) * config.MiB), c, limiter(c.UploadMiBPerSecond), limiter(c.DownloadMiBPerSecond)}, nil
 }
+
+// Timeout returns the total deadline of a request type.
 func (t *Transport) Timeout(k byte) time.Duration {
 	n := 10
 	switch k {
@@ -139,12 +162,15 @@ func (t *Transport) Timeout(k byte) time.Duration {
 	}
 	return time.Duration(n) * time.Second
 }
+
+// Fault penalizes a peer and disconnects it if it has too many points.
 func (t *Transport) Fault(id peer.ID, n int) {
 	if t.Guard.Penalize(id, n) {
 		t.Network().ClosePeer(id)
 	}
 }
 
+// Stream adds deadlines, rate limits and progress control to a libp2p stream.
 type Stream struct {
 	network.Stream
 	ctx                   context.Context
@@ -156,6 +182,7 @@ type Stream struct {
 	setupErr              error
 }
 
+// Wrap prepares a stream with the deadline of the context.
 func (t *Transport) Wrap(ctx context.Context, s network.Stream) *Stream {
 	end, _ := ctx.Deadline()
 	return &Stream{Stream: s, ctx: ctx, t: t, deadline: end, setupErr: s.SetDeadline(end)}
@@ -164,8 +191,11 @@ func (t *Transport) Wrap(ctx context.Context, s network.Stream) *Stream {
 // ErrBlockProgress distinguishes a stalled full block from a global timeout.
 var ErrBlockProgress = errors.New("insufficient block download progress")
 
+// blockBytesPerSecond is the minimum speed required from the source of a full
+// block.
 const blockBytesPerSecond = 8 << 10
 
+// earlier returns the first of two deadlines. A zero end means no deadline.
 func earlier(end, limit time.Time) time.Time {
 	if end.IsZero() || limit.Before(end) {
 		return limit
@@ -173,12 +203,15 @@ func earlier(end, limit time.Time) time.Time {
 	return end
 }
 
+// Read applies the download limit and, for full blocks, requires a minimum
+// amount of data in each window.
 func (s *Stream) Read(b []byte) (int, error) {
 	b = b[:min(65536, len(b))]
 	deadline := s.deadline
 	if s.setupErr != nil {
 		return 0, s.setupErr
 	}
+	// Start the window with the first read, not when the request is sent.
 	if s.blockRead {
 		if s.window.IsZero() {
 			s.window = time.Now().Add(time.Duration(s.t.cfg.BlockDownloadIdleTimeoutSeconds) * time.Second)
@@ -208,6 +241,7 @@ func (s *Stream) Read(b []byte) (int, error) {
 			// Local rate limiting does not consume the remote progress window.
 			s.window = s.window.Add(time.Since(before))
 			s.progress += int64(n)
+			// Enough data arrived. The next read starts a new window.
 			if s.progress >= blockBytesPerSecond*int64(s.t.cfg.BlockDownloadIdleTimeoutSeconds) {
 				s.progress = 0
 				s.window = time.Time{}
@@ -216,6 +250,9 @@ func (s *Stream) Read(b []byte) (int, error) {
 	}
 	return n, err
 }
+
+// Write applies the upload limit. For full blocks, it also limits the time
+// for each fragment.
 func (s *Stream) Write(b []byte) (int, error) {
 	if s.setupErr != nil {
 		return 0, s.setupErr
@@ -253,10 +290,12 @@ func (s *Stream) Write(b []byte) (int, error) {
 func (s *Stream) Receive(expected byte, reply bool) ([]byte, func(), error) {
 	s.blockRead = reply && expected == p2p.MessageBlock
 	s.blockWrite = !reply && expected == p2p.MessageGetBlock
+	// A request must arrive quickly, even if its response can take longer.
 	if !reply {
 		s.deadline = earlier(s.deadline, time.Now().Add(10*time.Second))
 	}
 	k, n, e := p2p.ReadHeader(s)
+	// A reply can also be an error message.
 	if k != 0 && k != expected && !(reply && k == p2p.MessageError) {
 		if reply {
 			return nil, nil, p2p.ErrInvalid
@@ -266,6 +305,7 @@ func (s *Stream) Receive(expected byte, reply bool) ([]byte, func(), error) {
 	if e != nil {
 		return nil, nil, e
 	}
+	// Reserve the memory before allocating the payload.
 	done := s.t.Memory.Acquire(n)
 	if done == nil {
 		return nil, nil, p2p.ErrBusy
@@ -276,6 +316,7 @@ func (s *Stream) Receive(expected byte, reply bool) ([]byte, func(), error) {
 		done()
 		return nil, nil, e
 	}
+	// The peer must close its side after the frame, without additional data.
 	var extra [1]byte
 	if count, end := s.Read(extra[:]); count != 0 || end != io.EOF {
 		if count == 0 && end != nil {
@@ -294,6 +335,9 @@ func (s *Stream) Receive(expected byte, reply bool) ([]byte, func(), error) {
 	}
 	return p, done, nil
 }
+
+// Request sends one message to a connected peer and waits for its reply. The
+// caller must call release once it no longer needs the payload.
 func (t *Transport) Request(ctx context.Context, id peer.ID, k byte, b []byte) (payload []byte, release func(), err error) {
 	x := p2p.Lookup(k)
 	if x.Request == 0 {
@@ -301,6 +345,7 @@ func (t *Transport) Request(ctx context.Context, id peer.ID, k byte, b []byte) (
 	}
 	ctx, cancel := context.WithTimeout(network.WithNoDial(ctx, "established sessions only"), t.Timeout(k))
 	defer cancel()
+	// Add the context error, which explains why the stream failed.
 	defer func() {
 		if err == nil {
 			return
@@ -321,6 +366,7 @@ func (t *Transport) Request(ctx context.Context, id peer.ID, k byte, b []byte) (
 	}
 	s := t.Wrap(ctx, stream)
 	defer s.Close()
+	// Cancel the stream immediately if the context ends.
 	stop := context.AfterFunc(ctx, func() { stream.Reset() })
 	defer stop()
 	if e = p2p.Write(s, k, b); e == nil {
@@ -333,6 +379,7 @@ func (t *Transport) Request(ctx context.Context, id peer.ID, k byte, b []byte) (
 	data, done, e := s.Receive(x.Response, true)
 	if e != nil {
 		s.Reset()
+		// The peer broke the protocol, so penalize it.
 		if errors.Is(e, p2p.ErrInvalid) || errors.Is(e, p2p.ErrLimit) {
 			t.Fault(id, 30)
 		}

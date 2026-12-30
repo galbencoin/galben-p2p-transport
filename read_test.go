@@ -1,3 +1,5 @@
+// Partial reads and deadline of a stream.
+
 package transport
 
 import (

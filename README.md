@@ -61,11 +61,87 @@ Direct exchange rate limits exclude GossipSub, discovery, ping and transport ove
 The service also reserves space for a full block's private snapshot and
 decoded representation before decoding. See the [configuration guide](../galben-config/README.md#p2p-resource-settings).
 
+## Flow
+
+```text
+client:  Request -> stream for the message type -> Write -> close the write side
+           -> Receive(expected reply) -> payload and release function
+server:  stream handler -> Wrap(ctx, stream) -> Receive(request) -> Write(reply)
+
+every read:   deadline -> progress window (full blocks) -> download limiter
+every write:  upload limiter -> write deadline (full blocks)
+```
+
+## Ports and adapters
+
+| Port | Direction | Adapter |
+| --- | --- | --- |
+| `host.Host` from libp2p | Embedded in `Transport` | QUIC v1, and TCP with Noise and Yamux |
+| `connmgr.ConnectionGater` | Outbound | `Guard` from `galben-p2p-peers` |
+| `network.ResourceManager` | Outbound | Built in `limits.go` from the configuration |
+| `peerstore.Peerstore` | Implemented by `localPeerstore` | Only in local-only mode, to discard external addresses |
+| `io.Reader`, `io.Writer` | Implemented by `Stream` | Used by the framing functions of `galben-p2p` |
+
+`galben-p2p-service` is the only consumer. It opens the listeners, registers the handlers and provides the private key.
+
+### Network ports
+
+`New` does not open sockets. The service listens on `GALBEN_P2P_PORT` (28444 by default) with these addresses:
+
+| Protocol | Multiaddress |
+| --- | --- |
+| QUIC v1 over UDP | `/ip4/0.0.0.0/udp/28444/quic-v1` and `/ip6/::/udp/28444/quic-v1` |
+| TCP | `/ip4/0.0.0.0/tcp/28444` and `/ip6/::/tcp/28444` |
+
+## Example
+
+```go
+package transport_test
+
+import (
+	"context"
+
+	"galben.org/node/internal/config"
+	"galben.org/node/internal/p2p"
+	"galben.org/node/internal/p2p/transport"
+	"github.com/libp2p/go-libp2p/core/crypto"
+	"github.com/libp2p/go-libp2p/core/peer"
+)
+
+// status connects to a peer and requests its status.
+func status(ctx context.Context, c config.P2P, key crypto.PrivKey, to peer.AddrInfo, local p2p.Status) (p2p.Status, error) {
+	t, err := transport.New(c, key)
+	if err != nil {
+		return p2p.Status{}, err
+	}
+	defer t.Close()
+	// Request never dials, so connect first.
+	if err := t.Connect(ctx, to); err != nil {
+		return p2p.Status{}, err
+	}
+	raw, release, err := t.Request(ctx, to.ID, p2p.MessageStatus, local.Bytes())
+	if err != nil {
+		return p2p.Status{}, err
+	}
+	defer release()
+	return p2p.ParseStatus(raw)
+}
+```
+
 ## Requirements
 
 - Go 1.27.4 or later, as specified in `go.mod`.
 - The Galben module versions pinned in `go.mod`, from the module cache or a configured proxy. To work on several modules together, add their sibling checkouts to a local Go workspace.
 - The libp2p modules pinned in `go.mod`.
+
+## Build
+
+This is a library, so `go build` only checks that it compiles. Build it once for each profile:
+
+```sh
+go build ./...
+go build -tags=testnet ./...
+```
 
 ## Testing
 

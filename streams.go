@@ -13,6 +13,7 @@ import (
 	"galben.org/node/internal/p2p"
 	"galben.org/node/internal/p2p/peers"
 	libp2p "github.com/libp2p/go-libp2p"
+	"github.com/libp2p/go-libp2p/core/connmgr"
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
@@ -105,8 +106,18 @@ func New(c config.P2P, k crypto.PrivKey) (*Transport, error) {
 	} else {
 		options = append(options, libp2p.EnableAutoNATv2())
 	}
+	manager, err := resourceManager(c)
+	if err != nil {
+		if store != nil {
+			store.Close()
+		}
+		return nil, err
+	}
+	// The guard enforces MaxPeers, so libp2p must not trim connections itself.
+	options = append(options, libp2p.ResourceManager(manager), libp2p.ConnectionManager(&connmgr.NullConnMgr{}))
 	h, e := libp2p.New(options...)
 	if e != nil {
+		manager.Close()
 		if store != nil {
 			store.Close()
 		}

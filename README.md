@@ -9,6 +9,7 @@ This repository is an internal Go module of the Galben node (`galben.org/node/in
 - Stream handling and request deadlines
 - Message reception and remote error handling
 - Memory budgeting and peer fault reporting
+- libp2p connection limits derived from the configuration
 - Upload and download rate limits
 - Loopback isolation for local-only testnets
 
@@ -17,6 +18,16 @@ This repository is an internal Go module of the Galben node (`galben.org/node/in
 `New` creates a libp2p host with QUIC v1 and TCP. TCP uses Noise for encryption and Yamux for multiplexing. Relays are disabled. The host does not listen until the caller opens its addresses.
 
 In local-only mode the host stores and announces only loopback addresses, disables external address discovery and binds outgoing QUIC sockets to loopback. In other modes it enables AutoNAT v2.
+
+## Connection limits
+
+The guard from `galben-p2p-peers` applies the configured connection limits. libp2p has limits of its own, which by default depend only on the memory of the machine. `New` adjusts them so that they do not reject peers that the guard accepts:
+
+- `MaxPeers`, `MaxInbound` and `MaxOutbound` are added to the default connection limits. The stream limits grow with `MaxPeers`.
+- By default libp2p accepts 8 connections from one IPv4 address or IPv6 /56, and 64 from one IPv6 /48. These limits and the matching rates of new connections grow in proportion when `MaxPeersPerIP` exceeds 8. For IPv6, `MaxOutboundPeersPerIPv6Subnet` has the same effect. Loopback addresses have no such limit.
+- libp2p does not close connections to reduce their number.
+
+The memory and file descriptor limits remain those of libp2p, which grow with the resources of the machine. A node with hundreds of peers needs enough of both.
 
 ## Requests
 

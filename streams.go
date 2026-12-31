@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"sync/atomic"
 	"time"
@@ -95,6 +96,7 @@ type Transport struct {
 	Memory   *Budget
 	cfg      config.P2P
 	up, down *rate.Limiter
+	logger   *slog.Logger
 }
 
 // limiter creates a rate limiter in MiB per second. Zero means no limit.
@@ -108,7 +110,16 @@ func limiter(m int) *rate.Limiter {
 // New creates the host without listening. The caller opens the addresses
 // later.
 func New(c config.P2P, k crypto.PrivKey) (*Transport, error) {
-	g := peers.New(c)
+	return NewWithLogger(c, k, nil)
+}
+
+// NewWithLogger is New with an optional diagnostic logger, which the guard
+// also uses.
+func NewWithLogger(c config.P2P, k crypto.PrivKey, logger *slog.Logger) (*Transport, error) {
+	g := peers.NewWithLogger(c, logger)
+	if logger != nil {
+		logger = logger.With("component", "p2p")
+	}
 	if _, err := c.ListenIPs(); err != nil {
 		return nil, err
 	}
@@ -144,7 +155,10 @@ func New(c config.P2P, k crypto.PrivKey) (*Transport, error) {
 		}
 		return nil, e
 	}
-	return &Transport{h, g, NewBudget(int64(c.MemoryMiB) * config.MiB), c, limiter(c.UploadMiBPerSecond), limiter(c.DownloadMiBPerSecond)}, nil
+	t := &Transport{h, g, NewBudget(int64(c.MemoryMiB) * config.MiB), c, limiter(c.UploadMiBPerSecond), limiter(c.DownloadMiBPerSecond), logger}
+	t.log().Debug("[p2p-transport] Host created", "peer_id", h.ID().String(), "local_only", c.LocalOnly, "max_peers", c.MaxPeers, "memory_mib", c.MemoryMiB,
+		"upload_mib_per_second", c.UploadMiBPerSecond, "download_mib_per_second", c.DownloadMiBPerSecond)
+	return t, nil
 }
 
 // Timeout returns the total deadline of a request type.
@@ -166,6 +180,7 @@ func (t *Transport) Timeout(k byte) time.Duration {
 // Fault penalizes a peer and disconnects it if it has too many points.
 func (t *Transport) Fault(id peer.ID, n int) {
 	if t.Guard.Penalize(id, n) {
+		t.log().Debug("[p2p-transport] Closing the connections of a faulty peer", "peer_id", id.String())
 		t.Network().ClosePeer(id)
 	}
 }
@@ -180,6 +195,7 @@ type Stream struct {
 	window                time.Time
 	progress              int64
 	setupErr              error
+	download              blockDownload
 }
 
 // Wrap prepares a stream with the deadline of the context.
@@ -230,6 +246,7 @@ func (s *Stream) Read(b []byte) (int, error) {
 		err = errors.Join(ErrBlockProgress, err)
 	}
 	if n > 0 {
+		s.logDownload(n)
 		var before time.Time
 		if s.blockRead {
 			before = time.Now()
@@ -310,6 +327,8 @@ func (s *Stream) Receive(expected byte, reply bool) ([]byte, func(), error) {
 	if done == nil {
 		return nil, nil, p2p.ErrBusy
 	}
+	now := time.Now()
+	s.download = blockDownload{total: n, start: now, last: now}
 
 	p := make([]byte, n)
 	if _, e = io.ReadFull(s, p); e != nil {
@@ -343,6 +362,8 @@ func (t *Transport) Request(ctx context.Context, id peer.ID, k byte, b []byte) (
 	if x.Request == 0 {
 		return nil, nil, p2p.ErrInvalid
 	}
+	start := time.Now()
+	defer func() { t.logRequest(id, x, len(b), len(payload), err, time.Since(start)) }()
 	ctx, cancel := context.WithTimeout(network.WithNoDial(ctx, "established sessions only"), t.Timeout(k))
 	defer cancel()
 	// Add the context error, which explains why the stream failed.

@@ -81,6 +81,7 @@ every write:  upload limiter -> write deadline (full blocks)
 | `network.ResourceManager` | Outbound | Built in `limits.go` from the configuration |
 | `peerstore.Peerstore` | Implemented by `localPeerstore` | Only in local-only mode, to discard external addresses |
 | `io.Reader`, `io.Writer` | Implemented by `Stream` | Used by the framing functions of `galben-p2p` |
+| `*slog.Logger` in `NewWithLogger` | Outbound, optional | `[p2p-transport]` messages with the result of each request and the progress of slow block downloads |
 
 `galben-p2p-service` is the only consumer. It opens the listeners, registers the handlers and provides the private key.
 

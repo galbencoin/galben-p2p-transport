@@ -21,10 +21,12 @@ import (
 	"golang.org/x/time/rate"
 )
 
-func limitedHost(t *testing.T, settings map[string]string) *Transport {
+func limitedHost(t *testing.T, change func(*config.P2P)) *Transport {
 	t.Helper()
-	settings["GALBEN_DATA_DIR"] = t.TempDir()
-	c, err := config.Load(settings)
+	settings, _ := config.Defaults()
+	settings.DataDir = t.TempDir()
+	change(&settings.P2P)
+	c, err := settings.Resolve()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +44,7 @@ func limitedHost(t *testing.T, settings map[string]string) *Transport {
 
 // Every accepted configuration must be reachable on a machine of any size.
 func TestConfiguredConnections(t *testing.T) {
-	h := limitedHost(t, map[string]string{"GALBEN_P2P_MAX_PEERS": "1024", "GALBEN_P2P_MAX_INBOUND": "1000", "GALBEN_P2P_MAX_OUTBOUND": "24"})
+	h := limitedHost(t, func(p *config.P2P) { p.MaxPeers, p.MaxInbound, p.MaxOutbound = 1024, 1000, 24 })
 	manager := h.Network().ResourceManager()
 	for i := range 1024 {
 		direction := network.DirInbound
@@ -80,21 +82,22 @@ func TestConfiguredConnections(t *testing.T) {
 }
 
 func TestConnectionsPerAddress(t *testing.T) {
+	// The default limits are two peers per IP and two outbound peers per subnet.
 	for _, tc := range []struct {
-		name, address string
-		settings      map[string]string
-		want          int
+		name, address        string
+		perIP, perIPv6Subnet int
+		want                 int
 	}{
-		{"default IPv4", "/ip4/192.0.2.1", map[string]string{}, 8},
-		{"default IPv6", "/ip6/2001:db8::1", map[string]string{}, 8},
-		{"configured IPv4", "/ip4/192.0.2.1", map[string]string{"GALBEN_P2P_MAX_PEERS_PER_IP": "50"}, 50},
-		{"configured IPv6", "/ip6/2001:db8::1", map[string]string{"GALBEN_P2P_MAX_PEERS_PER_IP": "50"}, 50},
-		{"outbound IPv6 subnet", "/ip6/2001:db8::1", map[string]string{"GALBEN_P2P_MAX_OUTBOUND_PEERS_PER_IPV6_SUBNET": "12"}, 12},
-		{"IPv4 ignores the IPv6 subnet", "/ip4/192.0.2.1", map[string]string{"GALBEN_P2P_MAX_OUTBOUND_PEERS_PER_IPV6_SUBNET": "12"}, 8},
-		{"more than all peers", "/ip4/192.0.2.1", map[string]string{"GALBEN_P2P_MAX_PEERS_PER_IP": "2147483647"}, 64},
+		{"default IPv4", "/ip4/192.0.2.1", 2, 2, 8},
+		{"default IPv6", "/ip6/2001:db8::1", 2, 2, 8},
+		{"configured IPv4", "/ip4/192.0.2.1", 50, 2, 50},
+		{"configured IPv6", "/ip6/2001:db8::1", 50, 2, 50},
+		{"outbound IPv6 subnet", "/ip6/2001:db8::1", 2, 12, 12},
+		{"IPv4 ignores the IPv6 subnet", "/ip4/192.0.2.1", 2, 12, 8},
+		{"more than all peers", "/ip4/192.0.2.1", 2147483647, 2, 64},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			manager := limitedHost(t, tc.settings).Network().ResourceManager()
+			manager := limitedHost(t, func(p *config.P2P) { p.MaxPeersPerIP, p.MaxOutboundPeersPerIPv6Subnet = tc.perIP, tc.perIPv6Subnet }).Network().ResourceManager()
 			address := ma.StringCast(tc.address + "/udp/28444/quic-v1")
 			got := 0
 			for ; got <= tc.want; got++ {
@@ -116,8 +119,8 @@ func TestConnectionsPerAddress(t *testing.T) {
 // Reconnections from one address share a rate that follows the same setting.
 func TestConnectionRatePerAddress(t *testing.T) {
 	for _, address := range []string{"/ip4/192.0.2.1", "/ip6/2001:db8::1"} {
-		for setting, want := range map[string]int{"2": 16, "50": 100} {
-			manager := limitedHost(t, map[string]string{"GALBEN_P2P_MAX_PEERS_PER_IP": setting}).Network().ResourceManager()
+		for setting, want := range map[int]int{2: 16, 50: 100} {
+			manager := limitedHost(t, func(p *config.P2P) { p.MaxPeersPerIP = setting }).Network().ResourceManager()
 			start, got := time.Now(), 0
 			for ; got <= 2*want; got++ {
 				conn, err := manager.OpenConnection(network.DirInbound, false, ma.StringCast(address+"/udp/28444/quic-v1"))
@@ -132,7 +135,7 @@ func TestConnectionRatePerAddress(t *testing.T) {
 			}
 		}
 	}
-	manager := limitedHost(t, map[string]string{"GALBEN_P2P_MAX_PEERS_PER_IP": "50"}).Network().ResourceManager()
+	manager := limitedHost(t, func(p *config.P2P) { p.MaxPeersPerIP = 50 }).Network().ResourceManager()
 	for i := range 200 {
 		conn, err := manager.OpenConnection(network.DirInbound, false, ma.StringCast("/ip4/127.0.0.1/udp/28444/quic-v1"))
 		if err != nil {
@@ -143,7 +146,7 @@ func TestConnectionRatePerAddress(t *testing.T) {
 }
 
 func TestTransferSettings(t *testing.T) {
-	h := limitedHost(t, map[string]string{"GALBEN_P2P_MEMORY_MIB": "1000", "GALBEN_P2P_UPLOAD_MIB_PER_SECOND": "3"})
+	h := limitedHost(t, func(p *config.P2P) { p.MemoryMiB, p.UploadMiBPerSecond = 1000, 3 })
 	const total = 1000 * config.MiB
 	if h.up.Limit() != 3*config.MiB || h.up.Burst() != 65536 || h.down.Limit() != rate.Inf {
 		t.Fatal(h.up.Limit(), h.up.Burst(), h.down.Limit())

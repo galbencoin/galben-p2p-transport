@@ -19,15 +19,13 @@ import (
 )
 
 func TestLocalPeerstore(t *testing.T) {
-	cfg, err := config.Load(map[string]string{"GALBEN_P2P_LOCAL_ONLY": "true"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	settings, _ := config.Defaults()
+	settings.P2P.LocalOnly = true
 	key, _, err := crypto.GenerateEd25519Key(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := New(cfg.P2P, key)
+	h, err := New(settings.P2P, key)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,8 +6,8 @@ galben.org/node/internal/block v1.0.1-0.20261231110328-9d9fbf2eb17b h1:61XTtSwJQ
 galben.org/node/internal/block v1.0.1-0.20261231110328-9d9fbf2eb17b/go.mod h1:cKaqjxgPMwEcEgCsS+5vxxD1ZaKAwM6S6ReCYDDHWfc=
 galben.org/node/internal/chain v1.0.1-0.20261231110214-b00a692f054a h1:+cvFgWoF7jSSLqLHxFKMqdod1NIZeA9khZLTzrRKZZg=
 galben.org/node/internal/chain v1.0.1-0.20261231110214-b00a692f054a/go.mod h1:rx70y5dJM9e+to5/3uT7JJBf6DIb0E4TjTsfOyHc2v0=
-galben.org/node/internal/config v1.0.1-0.20261231110544-ee4ba5a32f71 h1:PUMbji7g/MGoahp4R+e/MBX0jaGIaafVgDcKUmL09cM=
-galben.org/node/internal/config v1.0.1-0.20261231110544-ee4ba5a32f71/go.mod h1:14Pmlermpz4Kgw8O6u1n8OgvaY4y3xnqFZiA+pejXtI=
+galben.org/node/internal/config v1.0.1-0.20261231125259-27768208dfce h1:yduca2K2YJkPY3mpzL6esaUco9/hH4VJF4/F3ohaEto=
+galben.org/node/internal/config v1.0.1-0.20261231125259-27768208dfce/go.mod h1:eQHjGxbUlL3wtBxAjENTZITLnT/qDeLNOol69QRzsoY=
 galben.org/node/internal/crypto v1.0.1-0.20261230231337-a838ee19507b h1:bB0NgCFBDh9Sun64CsvCGkimJi7L7mqva85soqnvOC4=
 galben.org/node/internal/crypto v1.0.1-0.20261230231337-a838ee19507b/go.mod h1:RHI5np5PdqIbEqI1LB4SYuheTQY1Jc/BeCeRCGzKvf8=
 galben.org/node/internal/genesis v1.0.1-0.20261231110509-fa539dec3184 h1:RR5zh2/Kd7POsbS6F/9a45NA75oGcIE1fUqb7gFfW54=
@@ -18,8 +18,8 @@ galben.org/node/internal/monetary v1.0.1-0.20261230231404-92ba7b7ca69c h1:fiMGAh
 galben.org/node/internal/monetary v1.0.1-0.20261230231404-92ba7b7ca69c/go.mod h1:PrWB3RSZEumJzD/JnLqaYAN8OsftocjbxIWpVCURv7M=
 galben.org/node/internal/p2p v1.0.1-0.20261231110345-68d94df1f7ae h1:sqHjnQNrv1TLEvb9liDXcVvs1qJyCcKLXEcKplyw1lE=
 galben.org/node/internal/p2p v1.0.1-0.20261231110345-68d94df1f7ae/go.mod h1:k9/+qAJLHJZ43HOxIgcWr1BPeGDcoeVakMBuEM5thPo=
-galben.org/node/internal/p2p/peers v1.0.1-0.20261231110603-27efbc7c540d h1:icOgXEIplQRCDLIwuBXcFn6UYpeiBn4VNTdQc7uitB0=
-galben.org/node/internal/p2p/peers v1.0.1-0.20261231110603-27efbc7c540d/go.mod h1:HK1jk6jpbdiYz/wkpAtHmO5KqiTi/v2Qv1n3nyUjhuk=
+galben.org/node/internal/p2p/peers v1.0.1-0.20261231125317-33e4c5407615 h1:RNJjzWYwJnPfrrhtCAAcgt3i9XaCeobUJt6OKYsysnA=
+galben.org/node/internal/p2p/peers v1.0.1-0.20261231125317-33e4c5407615/go.mod h1:r/RmQyK5uTK/RQCGS+lo55kKJ4RoBDsG2rsU0slQ8/I=
 galben.org/node/internal/poas/asr v1.0.1-0.20261231110254-32e85bacf5c8 h1:v4Utc8QhzSoFsqbd6PdiRrRFaFbEOr524DdwchSBomo=
 galben.org/node/internal/poas/asr v1.0.1-0.20261231110254-32e85bacf5c8/go.mod h1:1Dxk1e75AvLUe3P40iVsXozDUU/xJ9Wpn5NxQ2aGP8E=
 galben.org/node/internal/poas/pos v1.0.1-0.20261231110128-bfffc92498e7 h1:0ivpza9C0ctCJ4k5D01MSGEAl/cZgMqUajQMAfSCo+Q=
@@ -36,8 +36,8 @@ galben.org/node/internal/storage/memory v1.0.1-0.20261231110144-b02162371dd6 h1:
 galben.org/node/internal/storage/memory v1.0.1-0.20261231110144-b02162371dd6/go.mod h1:OZX4vnu8u0oas1f6ioEj8gcexiEPvLbFWvOKSV6hNIM=
 galben.org/node/internal/transaction v1.0.1-0.20261231110247-a8a1b8781993 h1:Hu4kQ2dn+1Gq3gVUbqCV4gqHDhCJ5YxPC5uf9smqnBQ=
 galben.org/node/internal/transaction v1.0.1-0.20261231110247-a8a1b8781993/go.mod h1:OPKdBEvmVNGtn+MPRo7oQY2DDusE3IA/Y2XMMqxG6ks=
-galben.org/node/internal/validation v1.0.1-0.20261231110526-db66bff218b8 h1:a7YfVru2dEk2urUBgRg1n6Bi2DHuNX9kTb35rCU03rs=
-galben.org/node/internal/validation v1.0.1-0.20261231110526-db66bff218b8/go.mod h1:ylXZ3gpot9pXgO1E1Bvi7m1q3RAEK/nHZ4rYK1EIXcU=
+galben.org/node/internal/validation v1.0.1-0.20261231124624-0c2d765e0944 h1:75clwM8JT7Czipa3Br6fqzrs1rfkB63v+vbA5TfPY9E=
+galben.org/node/internal/validation v1.0.1-0.20261231124624-0c2d765e0944/go.mod h1:6MXhplTr1xTSjMEr4MVy/ce88WllZjiHNzmIJj2AdL8=
 github.com/benbjohnson/clock v1.3.5 h1:VvXlSJBzZpA/zum6Sj74hxwYI2DIxRWuNIoXAzHZz5o=
 github.com/benbjohnson/clock v1.3.5/go.mod h1:J11/hYXuz8f4ySSvYwY0FKfm+ezbsZBKZxNJlLklBHA=
 github.com/beorn7/perks v1.0.1 h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=

@@ -4,9 +4,9 @@ go 1.27.4
 
 require (
 	galben.org/node/internal/block v1.0.1-0.20270101015313-cbb207772e9b
-	galben.org/node/internal/config v1.0.1-0.20270101015529-65d86842a140
+	galben.org/node/internal/config v1.0.1-0.20270101155553-e4a0b36febcd
 	galben.org/node/internal/p2p v1.0.1-0.20270101015331-b12f326ff3bf
-	galben.org/node/internal/p2p/peers v1.0.1-0.20270101015547-8a0d8532bb7a
+	galben.org/node/internal/p2p/peers v1.0.1-0.20270101155747-d944d20062b1
 	github.com/libp2p/go-libp2p v0.55.0
 	github.com/multiformats/go-multiaddr v0.16.1
 	golang.org/x/time v0.16.0
